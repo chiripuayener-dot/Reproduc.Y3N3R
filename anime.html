@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Y3N3R-Ver | ANIME ÉLITE</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        :root { --main: #ff0000; --glow: rgba(255, 0, 0, 0.8); --bg: #000; --glass: rgba(5, 5, 5, 0.95); }
+        * { box-sizing: border-box; outline: none; -webkit-tap-highlight-color: transparent; }
+        body { 
+            background: var(--bg); color: white; font-family: 'Segoe UI', sans-serif; margin: 0; 
+            height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+            background-image: radial-gradient(circle at top right, #2a0000 0%, #000 80%);
+        }
+
+        header { padding: 15px 25px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #111; z-index: 100; }
+        .anime-info { border-left: 4px solid var(--main); padding-left: 15px; }
+        .anime-title { font-size: 20px; font-weight: 900; text-transform: uppercase; text-shadow: 0 0 10px var(--main); }
+        .close-btn { font-size: 25px; cursor: pointer; color: #444; transition: 0.3s; }
+
+        .main-layout { flex: 1; display: flex; overflow: hidden; }
+
+        /* REPRODUCTOR */
+        .player-area { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 15px; position: relative; }
+        .v-frame { width: 100%; max-width: 920px; aspect-ratio: 16/9; background: #000; border-radius: 15px; overflow: hidden; border: 2px solid #111; position: relative; box-shadow: 0 0 40px rgba(0,0,0,1); }
+        .v-frame.active { border-color: var(--main); box-shadow: 0 0 30px var(--glow); }
+        video { width: 100%; height: 100%; object-fit: contain; }
+
+        /* ANUNCIO PRO 10 MIN */
+        #ad-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.98); z-index: 2000; display: none;
+            flex-direction: column; align-items: center; justify-content: center;
+        }
+        .ad-card { border: 2px solid var(--main); padding: 30px; border-radius: 20px; background: #050505; text-align: center; box-shadow: 0 0 40px var(--glow); }
+        .skip-btn { margin-top: 20px; padding: 10px 30px; background: #222; color: #555; border-radius: 50px; font-weight: 900; border: none; cursor: not-allowed; }
+        .skip-btn.ready { background: var(--main); color: white; cursor: pointer; box-shadow: 0 0 15px var(--glow); }
+
+        /* SIDEBAR */
+        .sidebar { width: 320px; background: var(--glass); backdrop-filter: blur(15px); border-left: 1px solid #222; display: flex; flex-direction: column; }
+        .side-head { padding: 15px; border-bottom: 1px solid #222; display: flex; justify-content: space-between; align-items: center; }
+        .pro-btns { display: none; gap: 8px; }
+        .p-btn { background: #111; color: var(--main); border: 1px solid var(--main); border-radius: 5px; padding: 5px 10px; cursor: pointer; font-size: 13px; font-weight: 900; }
+        .p-btn.active { background: var(--main); color: white; }
+
+        .ep-list { flex: 1; overflow-y: auto; padding: 15px; }
+        .ep-card { padding: 12px; background: #0a0a0a; border-radius: 10px; margin-bottom: 10px; border: 1px solid #1a1a1a; cursor: pointer; transition: 0.2s; }
+        .ep-card.active { border-color: var(--main); background: #1a0202; }
+        .ep-card.selected { border-color: #ff4d4d; background: var(--main); box-shadow: 0 0 15px var(--glow); }
+
+        #btn-dl-multi { width: 100%; padding: 15px; background: var(--main); color: white; border: none; font-weight: 900; cursor: pointer; display: none; }
+        .ep-desc { padding: 15px; border-top: 1px solid #222; font-size: 11px; color: #666; }
+
+        @media (max-width: 850px) { .main-layout { flex-direction: column; } .sidebar { width: 100%; height: 45%; } }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="anime-info">
+            <div id="status-tag" style="font-size: 10px; color: var(--main); font-weight: 800; letter-spacing: 2px;">REPRODUCIENDO</div>
+            <div class="anime-title" id="a-title">ANIME TITÁN</div>
+        </div>
+        <div class="close-btn" onclick="location.href='index.html'">✕</div>
+    </header>
+
+    <div class="main-layout">
+        <div class="player-area">
+            <div class="v-frame" id="v-frame">
+                <video id="v-player" controls playsinline controlsList="nodownload"></video>
+                
+                <!-- ANUNCIO DE 10 MINUTOS -->
+                <div id="ad-overlay">
+                    <div class="ad-card">
+                        <h2 style="color:var(--main); margin:0;">ANUNCIO ÉLITE</h2>
+                        <div id="ad-timer" style="font-size:12px; margin:15px 0; color:#888;">Espera 8 segundos...</div>
+                        <button class="skip-btn" id="btn-skip" onclick="skipAd()" disabled>SALTAR</button>
+                    </div>
+                </div>
+            </div>
+
+            <div style="display:flex; gap:25px; margin-top:20px;">
+                <div style="cursor:pointer; font-size:22px; filter: drop-shadow(0 0 5px var(--main));" onclick="video.requestPictureInPicture()">📺</div>
+                <div style="cursor:pointer; font-size:22px; filter: drop-shadow(0 0 5px var(--main));" onclick="window.open(video.src, '_blank')">📥</div>
+            </div>
+        </div>
+
+        <aside class="sidebar">
+            <div class="side-head">
+                <span style="font-size: 12px; font-weight: 900; color: #555;">EPISODIOS / PARTES</span>
+                <div class="pro-btns" id="pro-controls">
+                    <button class="p-btn" onclick="selectAll()">√√</button>
+                    <button class="p-btn" id="btn-edit" onclick="toggleEdit()">EDIT</button>
+                </div>
+            </div>
+            <div class="ep-list" id="ep-list"></div>
+            <button id="btn-dl-multi" onclick="confirmDownload()">📥 BAJAR SELECCIONADOS</button>
+            <div class="ep-desc" id="ep-desc"><b>SINOPSIS:</b><br><span id="desc-txt">-</span></div>
+        </aside>
+    </div>
+
+    <script>
+        const SB_URL = "https://hqxombrdbxwqcvmqsnxq.supabase.co";
+        const SB_KEY = "sb_publishable_SXv12QJ7hxQwgrctWEMZ1A_MA57BVXi";
+        const _sb = supabase.createClient(SB_URL, SB_KEY);
+        const video = document.getElementById('v-player');
+        
+        let allEps = [];
+        let editMode = false;
+        let selectedIndices = new Set();
+        let currentEpID = "";
+        let pro = { multi: false, adsV: false };
+        let nextAd = 10 * 60;
+
+        async function init() {
+            const id = new URLSearchParams(window.location.search).get('id');
+            const { data: anime } = await _sb.from('contenido').select('*').eq('id', id).single();
+            const { data: eps } = await _sb.from('episodios').select('*').eq('contenido_id', id).order('episodio');
+            
+            if(anime) document.getElementById('a-title').innerText = anime.nombre;
+            if(eps) { allEps = eps; renderEps(eps); playEp(eps[0]); }
+            
+            pro = JSON.parse(localStorage.getItem('y3n3r_pro') || '{"multi":false,"adsV":false}');
+            if(pro.multi) document.getElementById('pro-controls').style.display = 'flex';
+        }
+
+        function renderEps(eps) {
+            const list = document.getElementById('ep-list');
+            list.innerHTML = "";
+            eps.forEach((e, idx) => {
+                const card = document.createElement('div');
+                card.className = 'ep-card';
+                card.id = 'ep-' + e.id;
+                card.innerHTML = `<span style="font-size:10px; opacity:0.5; font-weight:900;">PARTE \({e.episodio}</span><br><b>\){e.nombre_episodio || 'Capítulo'}</b>`;
+                card.onclick = () => {
+                    if(editMode) {
+                        if(selectedIndices.has(idx)) selectedIndices.delete(idx);
+                        else selectedIndices.add(idx);
+                        renderEps(allEps);
+                    } else { playEp(e); }
+                };
+                if(selectedIndices.has(idx)) card.classList.add('selected');
+                list.appendChild(card);
+            });
+        }
+
+        function playEp(e) {
+            currentEpID = e.id;
+            video.src = e.link_drive.replace("dl=0", "raw=1").replace("dl=1", "raw=1");
+            
+            document.querySelectorAll('.ep-card').forEach(c => c.classList.remove('active'));
+            document.getElementById('ep-' + e.id).classList.add('active');
+            document.getElementById('desc-txt').innerText = e.descripcion || "Sin sinopsis.";
+            document.getElementById('v-frame').classList.add('active');
+
+            // MEMORIA INVISIBLE
+            const saved = localStorage.getItem('y3n3r_pos_ep_' + currentEpID);
+            if(saved) {
+                video.currentTime = parseFloat(saved);
+                video.pause();
+            } else {
+                video.play();
+            }
+            nextAd = 10 * 60;
+        }
+
+        video.ontimeupdate = () => {
+            // Guardar posición cada 5 segundos de forma invisible
+            if(Math.floor(video.currentTime) % 5 === 0 && video.currentTime > 0) {
+                localStorage.setItem('y3n3r_pos_ep_' + currentEpID, video.currentTime);
+            }
+
+            // Anuncios cada 10 min
+            if(!pro.adsV && video.currentTime >= nextAd) {
+                triggerAd();
+                nextAd += (10 * 60);
+            }
+        };
+
+        function triggerAd() {
+            video.pause();
+            document.getElementById('ad-overlay').style.display = 'flex';
+            const btn = document.getElementById('btn-skip');
+            let t = 8;
+            const timer = setInterval(() => {
+                t--;
+                document.getElementById('ad-timer').innerText = `Puedes saltar en ${t}s...`;
+                if(t <= 0) {
+                    clearInterval(timer);
+                    document.getElementById('ad-timer').innerText = "¡Listo!";
+                    btn.disabled = false;
+                    btn.classList.add('ready');
+                }
+            }, 1000);
+        }
+
+        function skipAd() { document.getElementById('ad-overlay').style.display = 'none'; video.play(); }
+
+        function toggleEdit() {
+            editMode = !editMode;
+            document.getElementById('btn-edit').classList.toggle('active');
+            document.getElementById('btn-dl-multi').style.display = editMode ? 'block' : 'none';
+            if(!editMode) { selectedIndices.clear(); renderEps(allEps); }
+        }
+
+        function selectAll() {
+            if(!editMode) toggleEdit();
+            allEps.forEach((_, i) => selectedIndices.add(i));
+            renderEps(allEps);
+        }
+
+        function confirmDownload() {
+            if(selectedIndices.size === 0) return alert("Selecciona episodios primero.");
+            if(confirm(`💎 MODO PRO: ¿Descargar los ${selectedIndices.size} episodios seleccionados?`)) {
+                selectedIndices.forEach(idx => {
+                    window.open(allEps[idx].link_drive.replace("dl=0", "raw=1"), '_blank');
+                });
+            }
+        }
+
+        init();
+    </script>
+</body>
+</html>

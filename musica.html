@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Y3N3R-Ver | MÚSICA PRO</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        :root { --main: #e50914; --glow: rgba(229, 9, 20, 0.8); --bg: #000; }
+        * { box-sizing: border-box; outline: none; -webkit-tap-highlight-color: transparent; }
+        body { 
+            background: var(--bg); color: white; font-family: 'Segoe UI', sans-serif; margin: 0; 
+            height: 100vh; overflow: hidden; display: flex; flex-direction: column;
+            background-image: radial-gradient(circle at center, #2a0000 0%, #000 100%);
+        }
+
+        header { padding: 20px; display: flex; justify-content: space-between; align-items: center; z-index: 100; }
+        .logo { font-size: 18px; font-weight: 900; color: var(--main); text-shadow: 0 0 10px var(--main); }
+
+        .main-player { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; }
+        
+        /* DISCO GIRATORIO */
+        .disc-art { 
+            width: 180px; height: 180px; border-radius: 50%; border: 4px solid #111;
+            box-shadow: 0 0 40px var(--glow); margin-bottom: 20px; object-fit: cover;
+            animation: rotate 12s linear infinite; animation-play-state: paused;
+        }
+        @keyframes rotate { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+        .track-info { text-align: center; margin-bottom: 15px; }
+        .track-name { font-size: 22px; font-weight: 900; text-transform: uppercase; text-shadow: 0 0 10px var(--main); }
+        .track-author { font-size: 13px; color: #888; font-weight: bold; letter-spacing: 2px; }
+
+        /* VISUALIZADOR */
+        #visualizer { width: 100%; height: 60px; margin-bottom: 15px; }
+
+        /* BARRA DE PROGRESO */
+        .prog-box { width: 85%; max-width: 400px; margin-bottom: 20px; }
+        .times { display: flex; justify-content: space-between; font-size: 10px; color: #555; font-weight: bold; margin-bottom: 5px; }
+        input[type="range"] { width: 100%; -webkit-appearance: none; background: #222; height: 4px; border-radius: 5px; background-image: linear-gradient(var(--main), var(--main)); background-repeat: no-repeat; }
+        input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; height: 12px; width: 12px; border-radius: 50%; background: white; box-shadow: 0 0 10px var(--main); }
+
+        /* BOTONES DE CONTROL PRO */
+        .controls { display: flex; align-items: center; gap: 25px; }
+        .c-btn {
+            width: 55px; height: 55px; background: rgba(15,15,15,0.9); border: 1px solid #333;
+            border-radius: 50%; display: flex; align-items: center; justify-content: center;
+            font-size: 20px; cursor: pointer; transition: 0.3s;
+        }
+        .c-btn:active { transform: scale(0.85); border-color: var(--main); box-shadow: 0 0 20px var(--glow); }
+        .play-btn { width: 80px; height: 80px; font-size: 35px; background: var(--main); border-color: #ff4d4d; color: white; box-shadow: 0 0 30px var(--glow); }
+
+        /* TOOLBAR PRO (FILA 2) */
+        .pro-toolbar { width: 100%; background: rgba(5,5,5,0.9); padding: 15px; border-top: 1px solid #222; display: none; justify-content: center; gap: 12px; }
+        .p-btn { background: #111; color: var(--main); border: 1px solid var(--main); padding: 8px 15px; border-radius: 10px; font-size: 11px; font-weight: 900; cursor: pointer; }
+        .p-btn.active { background: var(--main); color: white; }
+
+        .music-list { height: 180px; overflow-y: auto; background: rgba(0,0,0,0.6); padding: 10px; border-top: 1px solid #111; }
+        .music-item { padding: 12px; border-bottom: 1px solid #111; display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 13px; color: #666; }
+        .music-item.active { color: var(--main); background: #0a0000; border-left: 4px solid var(--main); }
+        .music-item.selected { background: var(--main); color: white; }
+
+        /* ANUNCIO INICIAL */
+        #ad-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.98); z-index: 5000; display: none; align-items: center; justify-content: center; }
+        .ad-card { border: 2px solid var(--main); padding: 30px; border-radius: 20px; text-align: center; background: #050505; box-shadow: 0 0 40px var(--glow); }
+        .skip { margin-top: 20px; padding: 10px 30px; border-radius: 50px; background: #222; color: #555; border: none; font-weight: 900; cursor: not-allowed; }
+        .skip.ready { background: var(--main); color: white; cursor: pointer; box-shadow: 0 0 15px var(--glow); }
+    </style>
+</head>
+<body>
+
+    <div id="ad-overlay">
+        <div class="ad-card">
+            <h2 style="color:var(--main); margin:0; text-shadow:0 0 10px var(--main);">MÚSICA ÉLITE</h2>
+            <div id="ad-timer" style="margin: 15px 0; font-size: 12px; color: #666;">Cargando experiencia...</div>
+            <button class="skip" id="btn-skip" disabled onclick="closeAd()">SALTAR</button>
+        </div>
+    </div>
+
+    <header>
+        <div class="logo">Y3N3R-VER MÚSICA</div>
+        <div style="display:flex; gap:20px;">
+            <span onclick="copyLink()" style="cursor:pointer; font-size:20px;">🔗</span>
+            <span onclick="location.href='index.html'" style="cursor:pointer; font-size:22px;">✕</span>
+        </div>
+    </header>
+
+    <div class="main-player">
+        <img id="track-art" src="" class="disc-art">
+        <div class="track-info">
+            <div class="track-name" id="track-name">Sincronizando...</div>
+            <div class="track-author" id="track-author">-</div>
+        </div>
+        
+        <canvas id="visualizer"></canvas>
+
+        <div class="prog-box">
+            <div class="times"><span id="cur-time">0:00</span><span id="dur-time">0:00</span></div>
+            <input type="range" id="progress" value="0" step="0.1" oninput="seek()">
+        </div>
+
+        <div class="controls">
+            <div class="c-btn" onclick="prev()">⏮</div>
+            <div class="c-btn play-btn" id="play-btn" onclick="togglePlay()">▶</div>
+            <div class="c-btn" onclick="next()">⏭</div>
+        </div>
+        
+        <div id="m-desc" style="margin-top:20px; font-size:11px; color:#444; max-width:80%; text-align:center;"></div>
+    </div>
+
+    <div class="pro-toolbar" id="pro-tool">
+        <button class="p-btn" onclick="selectAll()">√√ TODO</button>
+        <button class="p-btn" id="edit-btn" onclick="toggleEdit()">EDITAR</button>
+        <button class="p-btn" style="background:var(--main); color:white; display:none;" id="dl-multi" onclick="multiDownload()">📥 BAJAR</button>
+    </div>
+
+    <div class="music-list" id="m-list"></div>
+
+    <audio id="audio-player" crossorigin="anonymous"></audio>
+
+    <script>
+        const SB_URL = "https://hqxombrdbxwqcvmqsnxq.supabase.co";
+        const SB_KEY = "sb_publishable_SXv12QJ7hxQwgrctWEMZ1A_MA57BVXi";
+        const _sb = supabase.createClient(SB_URL, SB_KEY);
+        const audio = document.getElementById('audio-player');
+        const prog = document.getElementById('progress');
+        
+        let playlist = [];
+        let curIdx = 0;
+        let editMode = false;
+        let selected = new Set();
+        let pro = { multi: false, adsM: false };
+
+        async function init() {
+            pro = JSON.parse(localStorage.getItem('y3n3r_pro') || '{"multi":false,"adsM":false}');
+            if(pro.multi) document.getElementById('pro-tool').style.display = 'flex';
+            if(!pro.adsM) showAd();
+
+            const { data: m } = await _sb.from('musica').select('*').order('id');
+            playlist = m;
+            
+            const id = new URLSearchParams(window.location.search).get('id');
+            if(id) curIdx = playlist.findIndex(x => x.id == id);
+            if(curIdx < 0) curIdx = 0;
+            
+            loadTrack(curIdx);
+            renderList();
+            setupVisualizer();
+        }
+
+        function loadTrack(idx) {
+            const t = playlist[idx];
+            document.getElementById('track-name').innerText = t.titulo;
+            document.getElementById('track-author').innerText = t.autor;
+            document.getElementById('track-art').src = t.poster_url;
+            document.getElementById('m-desc').innerText = t.descripcion || "";
+            audio.src = t.link_drive.replace("dl=0", "raw=1").replace("dl=1", "raw=1");
+            
+            // MEMORIA INVISIBLE
+            const saved = localStorage.getItem('y3n3r_pos_m_' + t.id);
+            if(saved) {
+                audio.currentTime = parseFloat(saved);
+                audio.pause();
+            }
+
+            if ('mediaSession' in navigator) {
+                navigator.mediaSession.metadata = new MediaMetadata({
+                    title: t.titulo, artist: t.autor, artwork: [{ src: t.poster_url }]
+                });
+            }
+        }
+
+        function togglePlay() {
+            if(audio.paused) {
+                audio.play(); document.getElementById('play-btn').innerText = "⏸";
+                document.getElementById('track-art').style.animationPlayState = 'running';
+            } else {
+                audio.pause(); document.getElementById('play-btn').innerText = "▶";
+                document.getElementById('track-art').style.animationPlayState = 'paused';
+            }
+        }
+
+        audio.ontimeupdate = () => {
+            const p = (audio.currentTime / audio.duration) * 100;
+            prog.value = p || 0;
+            prog.style.backgroundSize = p + '% 100%';
+            document.getElementById('cur-time').innerText = formatTime(audio.currentTime);
+            document.getElementById('dur-time').innerText = formatTime(audio.duration);
+            
+            // Guardar posición cada 5s de forma invisible
+            if(Math.floor(audio.currentTime) % 5 === 0 && audio.currentTime > 0) {
+                localStorage.setItem('y3n3r_pos_m_' + playlist[curIdx].id, audio.currentTime);
+            }
+        };
+
+        function formatTime(s) {
+            let m = Math.floor(s/60); let sec = Math.floor(s%60);
+            return `\({m}:\){sec < 10 ? '0' : ''}${sec}`;
+        }
+        function seek() { audio.currentTime = (prog.value / 100) * audio.duration; }
+
+        function setupVisualizer() {
+            const canvas = document.getElementById('visualizer');
+            const ctx = canvas.getContext('2d');
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const analyser = audioCtx.createAnalyser();
+            const source = audioCtx.createMediaElementSource(audio);
+            source.connect(analyser); analyser.connect(audioCtx.destination);
+            analyser.fftSize = 64;
+            const bufferLength = analyser.frequencyBinCount;
+            const dataArray = new Uint8Array(bufferLength);
+            function draw() {
+                requestAnimationFrame(draw);
+                analyser.getByteFrequencyData(dataArray);
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                let x = 0;
+                for(let i = 0; i < bufferLength; i++) {
+                    const barH = dataArray[i] / 2.5;
+                    ctx.fillStyle = `rgb(229, 9, 20)`;
+                    ctx.fillRect(x, canvas.height - barH, (canvas.width/bufferLength)*2, barH);
+                    x += (canvas.width/bufferLength)*2 + 1;
+                }
+            }
+            draw(); audio.onplay = () => audioCtx.resume();
+        }
+
+        function showAd() {
+            document.getElementById('ad-overlay').style.display = 'flex';
+            let t = 8;
+            const timer = setInterval(() => {
+                t--;
+                document.getElementById('ad-timer').innerText = `Espera ${t}s...`;
+                if(t <= 0) {
+                    clearInterval(timer);
+                    document.getElementById('ad-timer').innerText = "¡Listo!";
+                    const b = document.getElementById('btn-skip');
+                    b.disabled = false; b.classList.add('ready');
+                }
+            }, 1000);
+        }
+        function closeAd() { document.getElementById('ad-overlay').style.display = 'none'; }
+
+        function renderList() {
+            const list = document.getElementById('m-list');
+            list.innerHTML = "";
+            playlist.forEach((t, i) => {
+                const item = document.createElement('div');
+                item.className = 'music-item' + (i === curIdx ? ' active' : '') + (selected.has(i) ? ' selected' : '');
+                item.innerHTML = `<b>\({i+1}.</b> \){t.titulo} - ${t.autor}`;
+                item.onclick = () => {
+                    if(editMode) {
+                        if(selected.has(i)) selected.delete(i); else selected.add(i);
+                        renderList();
+                    } else { curIdx = i; loadTrack(i); togglePlay(); renderList(); }
+                };
+                list.appendChild(item);
+            });
+        }
+
+        function toggleEdit() {
+            editMode = !editMode;
+            document.getElementById('edit-btn').classList.toggle('active');
+            document.getElementById('dl-multi').style.display = editMode ? 'block' : 'none';
+            if(!editMode) { selected.clear(); renderList(); }
+        }
+
+        function selectAll() {
+            if(!editMode) toggleEdit();
+            playlist.forEach((_, i) => selected.add(i));
+            renderList();
+        }
+
+        function multiDownload() {
+            if(confirm(`💎 MODO PRO: ¿Bajar las ${selected.size} canciones seleccionadas?`)) {
+                selected.forEach(i => window.open(playlist[i].link_drive.replace("dl=0", "raw=1"), '_blank'));
+            }
+        }
+
+        function copyLink() { navigator.clipboard.writeText(window.location.href); alert("🔗 LINK COPIADO"); }
+        function next() { curIdx = (curIdx + 1) % playlist.length; loadTrack(curIdx); togglePlay(); renderList(); }
+        function prev() { curIdx = (curIdx - 1 + playlist.length) % playlist.length; loadTrack(curIdx); togglePlay(); renderList(); }
+
+        init();
+    </script>
+</body>
+</html>

@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Y3N3R-Ver | ADMIN TITÁN PRO</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        :root { --main: #e50914; --main-glow: rgba(229, 9, 20, 0.8); --bg: #000; --panel: #0a0a0a; }
+        * { box-sizing: border-box; outline: none; -webkit-tap-highlight-color: transparent; }
+        body { 
+            background: var(--bg); color: white; font-family: 'Segoe UI', sans-serif; margin: 0;
+            background-image: radial-gradient(circle at top center, #1a0202 0%, #000 80%);
+            display: flex; align-items: center; justify-content: center; min-height: 100vh; padding: 20px;
+        }
+        #login-screen { width: 100%; max-width: 350px; background: var(--panel); border: 2px solid var(--main); border-radius: 20px; padding: 30px; text-align: center; box-shadow: 0 0 30px var(--main-glow); }
+        #admin-panel { width: 100%; max-width: 600px; background: var(--panel); border: 1px solid #222; border-radius: 25px; padding: 25px; display: none; box-shadow: 0 0 40px rgba(0,0,0,1); }
+        h1, h2 { color: var(--main); text-shadow: 0 0 10px var(--main); margin-top: 0; }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; font-size: 11px; color: #666; margin-bottom: 5px; font-weight: bold; text-transform: uppercase; }
+        input, select, textarea { width: 100%; background: #111; border: 1px solid #333; color: white; padding: 12px; border-radius: 12px; font-size: 14px; transition: 0.3s; }
+        input:focus, textarea:focus { border-color: var(--main); box-shadow: 0 0 10px var(--main-glow); }
+        button { width: 100%; padding: 15px; border-radius: 12px; border: none; background: var(--main); color: white; font-weight: 900; cursor: pointer; transition: 0.3s; text-transform: uppercase; }
+        button:active { transform: scale(0.95); }
+        .status { padding: 15px; border-radius: 12px; margin-top: 15px; text-align: center; font-weight: bold; display: none; }
+        .success { background: #1b4332; color: #74c69d; }
+        .error { background: #5a1217; color: #ff8fa3; }
+        hr { border: 0; border-top: 1px solid #222; margin: 20px 0; }
+    </style>
+</head>
+<body>
+
+    <div id="login-screen">
+        <h1>🔐 ACCESO</h1>
+        <input type="password" id="passInput" placeholder="Clave Maestra">
+        <button onclick="checkLogin()" style="margin-top: 20px;">ENTRAR</button>
+    </div>
+
+    <div id="admin-panel">
+        <div style="display: flex; justify-content: space-between; align-items: center;">
+            <h2>Y3N3R-ADMIN PRO</h2>
+            <div style="font-size: 20px;">💎</div>
+        </div>
+
+        <div class="form-group">
+            <label>Tipo de Publicación</label>
+            <select id="tipo-pub" onchange="adaptarForm()">
+                <option value="pelicula">🎬 PELÍCULA</option>
+                <option value="serie">📺 SERIE</option>
+                <option value="anime">⛩️ ANIME</option>
+                <option value="musica">🎵 MÚSICA</option>
+                <option value="episodio">🎞️ AGREGAR EPISODIO / PARTE</option>
+            </select>
+        </div>
+
+        <hr>
+
+        <div id="form-body"></div>
+
+        <button onclick="subirContenido()" style="margin-top: 15px;">PUBLICAR EN Y3N3R-VER</button>
+        <div id="status-msg" class="status"></div>
+        
+        <p onclick="location.href='index.html'" style="text-align:center; color:#444; font-size:12px; cursor:pointer; margin-top:20px;">← VOLVER AL INICIO</p>
+    </div>
+
+    <script>
+        const SB_URL = "https://hqxombrdbxwqcvmqsnxq.supabase.co";
+        const SB_KEY = "sb_publishable_SXv12QJ7hxQwgrctWEMZ1A_MA57BVXi";
+        const _sb = supabase.createClient(SB_URL, SB_KEY);
+        const MASTER_PASS = "Y3N3R-02013";
+
+        function checkLogin() {
+            if(document.getElementById('passInput').value === MASTER_PASS) {
+                document.getElementById('login-screen').style.display = 'none';
+                document.getElementById('admin-panel').style.display = 'block';
+                adaptarForm();
+            } else { alert("❌ CLAVE INCORRECTA"); }
+        }
+
+        async function adaptarForm() {
+            const tipo = document.getElementById('tipo-pub').value;
+            const body = document.getElementById('form-body');
+            body.innerHTML = "";
+
+            if (['pelicula', 'serie', 'anime'].includes(tipo)) {
+                body.innerHTML = `
+                    <div class="form-group"><label>Nombre del Título</label><input type="text" id="f-nombre"></div>
+                    <div class="form-group"><label>URL del Poster</label><input type="text" id="f-poster"></div>
+                    <div class="form-group"><label>Descripción General</label><textarea id="f-desc" rows="3" placeholder="Información principal de la obra..."></textarea></div>
+                `;
+            } else if (tipo === 'musica') {
+                body.innerHTML = `
+                    <div class="form-group"><label>Título</label><input type="text" id="m-titulo"></div>
+                    <div class="form-group"><label>Autor</label><input type="text" id="m-autor"></div>
+                    <div class="form-group"><label>URL Carátula</label><input type="text" id="m-poster"></div>
+                    <div class="form-group"><label>Link Dropbox/Drive</label><input type="text" id="m-link"></div>
+                    <div class="form-group"><label>Descripción / Info de la Música</label><textarea id="m-desc" rows="3" placeholder="Curiosidades, fecha de estreno, etc..."></textarea></div>
+                `;
+            } else if (tipo === 'episodio') {
+                const { data } = await _sb.from('contenido').select('id, nombre, categoria').neq('categoria', 'musica').order('nombre');
+                let opts = data.map(i => `<option value="\({i.id}">\){i.nombre} (${i.categoria})</option>`).join('');
+                body.innerHTML = `
+                    <div class="form-group"><label>Vincular a:</label><select id="e-parent">${opts}</select></div>
+                    <div style="display:flex; gap:10px;">
+                        <div class="form-group" style="flex:1"><label>Temp.</label><input type="number" id="e-temp" value="1"></div>
+                        <div class="form-group" style="flex:1"><label>Ep/Parte</label><input type="number" id="e-num"></div>
+                    </div>
+                    <div class="form-group"><label>Nombre del Episodio</label><input type="text" id="e-nombre" placeholder="Ej: El despertar del héroe"></div>
+                    <div class="form-group"><label>Link de Dropbox</label><input type="text" id="e-link"></div>
+                    <div class="form-group"><label>Sinopsis del Episodio (Opcional)</label><textarea id="e-desc" rows="3" placeholder="¿Qué pasa en este capítulo específico?"></textarea></div>
+                `;
+            }
+        }
+
+        async function subirContenido() {
+            const tipo = document.getElementById('tipo-pub').value;
+            const status = document.getElementById('status-msg');
+            status.style.display = "block"; status.className = "status"; status.innerText = "🚀 PUBLICANDO...";
+            let error = null;
+
+            if (['pelicula', 'serie', 'anime'].includes(tipo)) {
+                const { error: e } = await _sb.from('contenido').insert([{
+                    nombre: document.getElementById('f-nombre').value,
+                    categoria: tipo, poster_url: document.getElementById('f-poster').value,
+                    descripcion: document.getElementById('f-desc').value
+                }]); error = e;
+            } else if (tipo === 'musica') {
+                const { error: e } = await _sb.from('musica').insert([{
+                    titulo: document.getElementById('m-titulo').value, autor: document.getElementById('m-autor').value,
+                    poster_url: document.getElementById('m-poster').value, link_drive: document.getElementById('m-link').value,
+                    descripcion: document.getElementById('m-desc').value
+                }]); error = e;
+            } else if (tipo === 'episodio') {
+                const { error: e } = await _sb.from('episodios').insert([{
+                    contenido_id: document.getElementById('e-parent').value, temporada: parseInt(document.getElementById('e-temp').value),
+                    episodio: parseInt(document.getElementById('e-num').value), nombre_episodio: document.getElementById('e-nombre').value,
+                    link_drive: document.getElementById('e-link').value, descripcion: document.getElementById('e-desc').value
+                }]); error = e;
+            }
+
+            if (error) { status.innerText = "❌ ERROR: " + error.message; status.classList.add('error'); }
+            else { 
+                status.innerText = "✅ ¡TODO LISTO!"; status.classList.add('success'); 
+                setTimeout(() => { status.style.display = "none"; if(tipo === 'episodio') document.getElementById('e-num').value++; }, 3000);
+            }
+        }
+    </script>
+</body>
+</html>

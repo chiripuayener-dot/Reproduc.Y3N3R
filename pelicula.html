@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Y3N3R-Ver | REPRODUCTOR PRO</title>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <style>
+        :root { --main: #e50914; --glow: rgba(229, 9, 20, 0.9); --bg: #000; }
+        * { box-sizing: border-box; outline: none; -webkit-tap-highlight-color: transparent; }
+        body { 
+            background: var(--bg); color: white; font-family: 'Segoe UI', sans-serif; margin: 0; 
+            height: 100vh; overflow: hidden; display: flex; flex-direction: column;
+            background-image: radial-gradient(circle at center, #1a0202 0%, #000 100%);
+        }
+
+        header { padding: 15px 25px; display: flex; justify-content: space-between; align-items: center; z-index: 100; border-bottom: 1px solid #111; }
+        .m-title { font-size: 18px; font-weight: 900; text-transform: uppercase; text-shadow: 0 0 10px var(--main); }
+
+        .player-zone { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; padding: 10px; }
+        .v-frame { width: 100%; max-width: 950px; aspect-ratio: 16/9; background: #000; border-radius: 20px; border: 2px solid #111; overflow: hidden; position: relative; box-shadow: 0 0 40px rgba(0,0,0,1); }
+        .v-frame.active { border-color: var(--main); box-shadow: 0 0 30px var(--glow); }
+        video { width: 100%; height: 100%; object-fit: contain; }
+
+        /* BARRA DE HERRAMIENTAS (Link, Descarga, PiP) */
+        .tool-bar { margin-top: 20px; display: flex; gap: 25px; background: rgba(0,0,0,0.5); padding: 10px 30px; border-radius: 50px; backdrop-filter: blur(10px); border: 1px solid #1a1a1a; }
+        .tool { cursor: pointer; font-size: 20px; filter: drop-shadow(0 0 5px var(--main)); transition: 0.3s; }
+        .tool:active { transform: scale(0.8); }
+
+        /* ANUNCIO PRO 10 MIN */
+        #ad-overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.98); z-index: 2000; display: none;
+            flex-direction: column; align-items: center; justify-content: center;
+        }
+        .ad-card { border: 2px solid var(--main); padding: 30px; border-radius: 20px; background: #050505; text-align: center; box-shadow: 0 0 40px var(--glow); }
+        .skip-btn { margin-top: 20px; padding: 10px 30px; background: #222; color: #555; border-radius: 50px; font-weight: 900; border: none; cursor: not-allowed; }
+        .skip-btn.ready { background: var(--main); color: white; cursor: pointer; box-shadow: 0 0 15px var(--glow); }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="m-title" id="p-title">CARGANDO...</div>
+        <div onclick="location.href='index.html'" style="cursor:pointer; font-size: 24px; color: #444;">✕</div>
+    </header>
+
+    <div class="player-zone">
+        <div class="v-frame" id="v-frame">
+            <video id="v-player" controls playsinline controlsList="nodownload"></video>
+            
+            <div id="ad-overlay">
+                <div class="ad-card">
+                    <h2 style="color:var(--main); margin:0;">ANUNCIO TITÁN</h2>
+                    <div id="ad-timer" style="margin:15px 0; font-size:12px; color:#888;">Espera 8 segundos...</div>
+                    <button class="skip-btn" id="btn-skip" onclick="skipAd()" disabled>SALTAR</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="tool-bar">
+            <div class="tool" title="Ventana Flotante" onclick="video.requestPictureInPicture()">📺</div>
+            <div class="tool" title="Copiar Link" onclick="copyLink()">🔗</div>
+            <div class="tool" title="Descargar" onclick="window.open(video.src, '_blank')">📥</div>
+        </div>
+    </div>
+
+    <script>
+        const SB_URL = "https://hqxombrdbxwqcvmqsnxq.supabase.co";
+        const SB_KEY = "sb_publishable_SXv12QJ7hxQwgrctWEMZ1A_MA57BVXi";
+        const _sb = supabase.createClient(SB_URL, SB_KEY);
+        const video = document.getElementById('v-player');
+        
+        let movieID = "";
+        let pro = { adsV: false };
+        let nextAd = 10 * 60;
+
+        async function load() {
+            movieID = new URLSearchParams(window.location.search).get('id');
+            if(!movieID) return location.href = 'index.html';
+
+            const { data: movie } = await _sb.from('contenido').select('*').eq('id', movieID).single();
+            const { data: ep } = await _sb.from('episodios').select('link_drive').eq('contenido_id', movieID).eq('episodio', 1).single();
+
+            if(movie && ep) {
+                document.getElementById('p-title').innerText = movie.nombre;
+                const link = ep.link_drive.replace("dl=0", "raw=1").replace("dl=1", "raw=1");
+                video.src = link;
+                document.getElementById('v-frame').classList.add('active');
+
+                // MEMORIA INVISIBLE: Cargar posición guardada
+                const savedPos = localStorage.getItem('y3n3r_pos_' + movieID);
+                if(savedPos) {
+                    video.currentTime = parseFloat(savedPos);
+                    video.pause(); // Se queda quietito donde quedó
+                }
+            }
+            pro = JSON.parse(localStorage.getItem('y3n3r_pro') || '{"adsV":false}');
+        }
+
+        // GUARDAR POSICIÓN Y CONTROLAR ANUNCIOS
+        video.ontimeupdate = () => {
+            // Guardar progreso cada 5 segundos de forma invisible
+            if(Math.floor(video.currentTime) % 5 === 0 && video.currentTime > 0) {
+                localStorage.setItem('y3n3r_pos_' + movieID, video.currentTime);
+            }
+
+            // Lógica de Anuncios cada 10 min
+            if(!pro.adsV && video.currentTime >= nextAd) {
+                triggerAd();
+                nextAd += (10 * 60);
+            }
+        };
+
+        function triggerAd() {
+            video.pause();
+            document.getElementById('ad-overlay').style.display = 'flex';
+            const btn = document.getElementById('btn-skip');
+            let t = 8;
+            const timer = setInterval(() => {
+                t--;
+                document.getElementById('ad-timer').innerText = `Puedes saltar en ${t}s...`;
+                if(t <= 0) {
+                    clearInterval(timer);
+                    document.getElementById('ad-timer').innerText = "¡Listo!";
+                    btn.disabled = false;
+                    btn.classList.add('ready');
+                }
+            }, 1000);
+        }
+
+        function skipAd() {
+            document.getElementById('ad-overlay').style.display = 'none';
+            video.play();
+        }
+
+        function copyLink() {
+            navigator.clipboard.writeText(window.location.href);
+            alert("💎 LINK ÉLITE COPIADO");
+        }
+
+        load();
+    </script>
+</body>
+</html>
